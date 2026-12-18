@@ -1,124 +1,105 @@
-# AGENTS.md - Tesoreria Cursos
+# AGENTS.md — ClassFund (Tesorería de Cursos)
 
-High-signal facts for agents working in this Angular/Supabase project.
+Guía operativa para asistentes IA (**Claude Code** y **Codex**) y para personas nuevas en el proyecto.
+Es la **única fuente de verdad** de reglas para agentes: `CLAUDE.md` solo la importa (`@AGENTS.md`).
+Este archivo se carga completo en cada sesión: mantenerlo breve y enlazar el detalle en `docs/`.
 
-## Build Commands
+## Proyecto
 
-- **Dev server**: `npm start`
-- **Production build**: `npx ng build` (default configuration)
-- **Dev build**: `npx ng build --configuration development`
-- **Tests**: `npm test` (Karma, no test files currently)
+App web para gestionar el fondo de cursos escolares en Chile: colegios, cursos, miembros, categorías,
+ingresos/egresos, comprobantes y reportes. Angular 20 (standalone + signals) sobre Supabase
+(Auth, Postgres con RLS, Storage, Edge Functions). Deploy de prueba en GitHub Pages.
 
-Windows quirk: Use `npx ng build --configuration development` instead of `npm run build -- --configuration development` to avoid parsing issues.
+| Documento | Para qué |
+|---|---|
+| [docs/README.md](docs/README.md) | Índice y convenciones de la documentación |
+| [docs/01-CONTEXTO.md](docs/01-CONTEXTO.md) | Producto, roles y flujos de negocio |
+| [docs/02-ARQUITECTURA.md](docs/02-ARQUITECTURA.md) | Estructura Angular, auth, guards, rutas, servicios |
+| [docs/03-DATOS-SUPABASE.md](docs/03-DATOS-SUPABASE.md) | **Modelo de datos real**: tablas, enums, RLS, triggers, Storage, Edge Functions |
+| [docs/04-CONFIG-Y-DESPLIEGUE.md](docs/04-CONFIG-Y-DESPLIEGUE.md) | Entornos, CI/CD, secretos, despliegue de funciones y migraciones |
+| [docs/05-CALIDAD-Y-DEUDA.md](docs/05-CALIDAD-Y-DEUDA.md) | Hallazgos priorizados (seguridad, código, pruebas) |
+| [docs/06-PREGUNTAS-PENDIENTES.md](docs/06-PREGUNTAS-PENDIENTES.md) | Lo que no se puede confirmar desde el código |
+| [docs/stack/ANGULAR-SUPABASE.md](docs/stack/ANGULAR-SUPABASE.md) | Reglas de stack completas |
+| [docs/PROTOCOLO-SESION.md](docs/PROTOCOLO-SESION.md) | Comandos `iniciar` / `cerrar`, modelo sugerido, propuesta de PR |
+| `docs/seguimiento/` | Memoria entre sesiones: HANDOFF, PROGRESS, BACKLOG, DECISIONS |
 
-## No Linter/Typechecker
+Tipos de la base de datos: [src/app/core/models/database.types.ts](src/app/core/models/database.types.ts)
+(generados desde Supabase; no editar a mano).
 
-This project has **no ESLint, TSLint, or Prettier** configuration beyond the `prettier` entry in `package.json` (used manually). Angular's `ng build` does not run any linter. Do not add lint commands expecting them to exist.
+## Estructura clave
 
-## Supabase Security Rules
+| Ruta | Rol |
+|---|---|
+| `src/app/app.routes.ts` | Rutas; `/dashboard/**` con `authGuard`, rutas admin con `roleGuard` |
+| `src/app/auth/services/auth.service.ts` | Sesión, perfil y membresía de curso en signals |
+| `src/app/auth/guards/` | `authGuard`, `roleGuard`, `loginGuard` |
+| `src/app/core/services/supabase.service.ts` | Cliente Supabase único (PKCE) |
+| `src/app/features/<feature>/{pages,services,models}` | Un módulo por dominio |
+| `src/environments/environment.ts` | URL y **publishable key** de Supabase (nunca service_role) |
+| `supabase/functions/` | Edge Functions Deno: `create-user-admin`, `delete-user-admin` |
+| `supabase/migrations/` | Migraciones SQL versionadas (el esquema base aún no está volcado) |
+| `.github/workflows/github-pages.yml` | Deploy a GitHub Pages al hacer push a `dev` |
 
-- **NEVER** put `service_role` or admin JWTs in `src/environments/*` or any Angular code.
-- Frontend uses only publishable/anon key.
-- Admin operations go through Edge Functions.
-- Edge Functions read `SERVICE_ROLE_KEY` from Supabase env vars, not from repo.
-- Action pending: rotate the exposed `service_role` in Supabase dashboard.
+## Comandos
 
-## Supabase CLI (Windows)
+| Sin preguntar | Requiere autorización explícita |
+|---|---|
+| `npm start` (dev server :4200) | `npm install` / cambios de dependencias |
+| `npx ng build --configuration development` | `git commit`, `git push`, merge, cambio de rama |
+| `npx ng build` (producción) | Desplegar Edge Functions (`supabase functions deploy …` o MCP) |
+| `git status`, `git diff`, `git log` | Aplicar migraciones o cualquier escritura en la BD de producción |
+| Lectura SQL en Supabase (MCP `execute_sql` con `select`) | Reactivar/pausar el proyecto Supabase, cambiar secretos o Auth |
 
-CLI location: `D:\PROGRAMAS\supabase_windows_amd64\supabase.exe`
+- Windows: usar `npx ng build --configuration development`, no `npm run build -- --configuration …`.
+- `npm test` existe pero **no hay pruebas** (solo `app.spec.ts` por defecto). No hay linter configurado.
+- CLI de Supabase local: `D:\PROGRAMAS\supabase_windows_amd64\supabase.exe` (no está en PATH).
 
-Add to PATH or use full path:
-```bash
-D:\PROGRAMAS\supabase_windows_amd64\supabase.exe functions deploy create-user-admin
-D:\PROGRAMAS\supabase_windows_amd64\supabase.exe functions logs create-user-admin
-```
+## Convenciones de código observadas
 
-## Edge Functions
+- Componentes standalone, sin NgModules. Estado con `signal`/`computed`; usar `computed()` en vez de getters con `filter/reduce`.
+- Un servicio por feature; los componentes no llaman a Supabase directamente (excepción actual: `register.ts`).
+- Tipar consultas con `Tables<'nombre'>` de `database.types.ts` en código nuevo; evitar `any`.
+- Textos de UI y comentarios en español; JSDoc en métodos públicos de servicios.
+- SCSS por componente o global en `src/assets/scss/`. Bootstrap 5 + Bootstrap Icons.
+- Formato de moneda CLP y locale `es-CL` (`LOCALE_ID` en `app.config.ts`).
 
-Local path: `supabase/functions/`
+## Trampas conocidas (detalle en docs/05)
 
-Deploy:
-```bash
-supabase functions deploy create-user-admin
-supabase functions deploy delete-user-admin
-```
+1. **La seguridad real está en RLS y Edge Functions, no en los guards.** Todo cambio de permisos se hace en la BD.
+2. Rol `admin`: el frontend lo usa, pero `global_role_enum` solo tiene `super_admin | user`.
+3. `create-user-admin` tiene **modo público** (registro, fuerza `global_role='user'`) y **modo admin** (JWT de admin activo). Se despliega con `verify_jwt: false` a propósito; no cambiarlo sin rediseñar el registro.
+4. Trigger `protect_profile_privileged_columns`: un usuario común no puede cambiar su `global_role`/`is_active`.
+5. Storage `receipts`: el acceso depende de la ruta `<school>/<course>/<transaction>/<archivo>`; no cambiar ese formato sin actualizar `receipt_object_course_id()`.
+6. Supabase plan gratuito: el proyecto se **pausa** tras inactividad; si las consultas fallan, revisar su estado.
+7. `resetPassword` usa `window.location.origin`, que ignora el base href `/classfound/` de GitHub Pages.
+8. Cientos de `console.log` con `DEBUG = true` fijo; no agregar más logs sin bandera.
 
-Set secrets in Supabase (Edge Functions → select function → Secrets):
-- `PROJECT_URL`: https://jofowipydkgirgaeybia.supabase.co
-- `SERVICE_ROLE_KEY`: (from Supabase Settings → API)
-- `RESEND_API_KEY`: (optional, for emails via Resend)
+## Restricciones
 
-**Important**: After deploying, verify **"Verify JWT with legacy secret"** is **OFF** in Edge Functions → Settings. This setting may reset after deployments.
+- **Secretos:** nunca escribir `service_role`, claves de Resend ni tokens en código, docs o chat. Solo la publishable key va en el frontend.
+- **Producción:** no hay ambiente de staging de BD; toda escritura en Supabase es producción → mostrar el SQL o el código y pedir confirmación antes.
+- Cambios de esquema: crear archivo en `supabase/migrations/AAAAMMDDHHMMSS_nombre.sql` y luego aplicarlo; tras cambiar tablas, regenerar `database.types.ts`.
+- Al cambiar comportamiento, esquema o configuración documentados: actualizar el doc afectado y `docs/CHANGELOG.md`.
+- Antes de un commit, verificar que la identidad Git corresponde a quien trabaja; no cambiarla automáticamente.
+- Ninguna acción de agente hace commit, push ni deploy por sí sola.
 
-## AuthService Signals (Critical)
+## Reglas de stack (resumen — completas en docs/stack/ANGULAR-SUPABASE.md)
 
-- `profileLoaded` - Must be `true` before roleGuard allows access. An agent waiting for auth to "load" but not checking this signal will fail.
-- `isAdmin` - True for both `admin` and `super_admin`.
-- `isSuperAdmin` - True only for `super_admin`.
-- `isCourseUser` - True when user has active membership in `course_members`.
+- Supabase solo vía `SupabaseService.client`; operaciones privilegiadas solo en Edge Functions con `SERVICE_ROLE_KEY` de entorno.
+- Toda tabla nueva: RLS habilitado + políticas explícitas + helpers `is_super_admin()` / `is_course_member()` / `has_course_role()`.
+- Vistas nuevas: `WITH (security_invoker = true)` y sin grants a `anon` salvo que sean públicas a propósito.
+- Edge Functions: validar el JWT del llamador en el código, validar enums de entrada, no loguear contraseñas ni devolver errores internos.
+- Guards esperan `loading === false` y `profileLoaded === true` antes de decidir.
+- Callbacks de Supabase que navegan: envolver en `NgZone.run()`.
 
-## Guards Behavior
+## Ciclo de sesión (Claude Code y Codex)
 
-- `authGuard` - Protects `/dashboard` routes.
-- `roleGuard` - Waits for `loading=false` AND `profileLoaded=true`. If no admin profile, redirects to `/dashboard/home`.
-- `loginGuard` - Redirects to `/dashboard` if user already has session. Also detects `type=recovery` in URL hash and redirects to `/reset-password` (fix for password reset flow from Supabase dashboard).
+Comandos que se activan cuando el mensaje es **exactamente** esa palabra (sin `/` en Codex):
 
-## Password Reset Flow
+| Comando | Qué hace |
+|---|---|
+| `iniciar` | Solo lectura: lee `docs/seguimiento/HANDOFF.md`, `BACKLOG.md`, últimas entradas de `PROGRESS.md`, `git status`; resume estado y próximo paso. |
+| `cerrar` | Actualiza `PROGRESS`, `BACKLOG`, `DECISIONS`, `HANDOFF`, docs técnicos afectados y `docs/CHANGELOG.md`; propone (sin crear) título y descripción de PR. |
 
-- `resetPassword(email)` in AuthService sends reset email with `redirectTo: ${window.location.origin}/reset-password`.
-- `onAuthStateChange` in AuthService detects `PASSWORD_RECOVERY` event and navigates to `/reset-password` inside `NgZone.run()` (required because Supabase callbacks run outside Angular's zone).
-- `loginGuard` also detects `type=recovery` in URL hash as a fallback redirect mechanism.
-- When testing reset from Supabase Dashboard (not from app), Site URL must be set to the app origin (e.g. `http://localhost:4200` for dev) so the link includes the correct host. After reset, Site URL can be restored to production URL.
-
-## Routes
-
-- `/login`, `/register`, `/forgot-password`, `/reset-password`, `/confirm-email`
-- `/dashboard` (protected)
-- `/dashboard/home`
-- `/dashboard/admin/users` (roleGuard)
-- `/dashboard/courses/:courseId/transactions` (contextual)
-- `/dashboard/transactions` (global admin)
-- `/dashboard/schools`, `/dashboard/categories`, `/dashboard/receipts`, `/dashboard/reports`
-
-## Email Templates
-
-Configured in Supabase Dashboard → Authentication → Email Templates:
-- **Reset Password**: Custom branded template with Cl@ssdFund styling
-- **Confirm signup**: Custom branded template
-- **Invite User**: Custom branded template
-
-## Known Budget Warnings
-
-These do not block build but appear in production build:
-- Initial bundle: ~1.09MB (warning at 1MB)
-- `login.scss`: 6.25kB (warning at 4kB)
-- `transactions.scss`: 4.33kB (warning at 4kB)
-
-## Database Expected
-
-Enums: `global_role_enum` (super_admin/admin/user), `course_role_enum` (presidente/tesorero/secretario/apoderado), `category_type_enum` (income/expense), `transaction_type_enum` (income/expense).
-
-Tables: `profiles`, `schools`, `courses`, `course_members`, `categories`, `transactions`, `receipts`.
-
-## GitHub Pages CI
-
-Deploys on push to `dev` or `main` branches. Build command: `npm run build -- --base-href /classfound/`. Output: `dist/tesoreria-cursos-app/browser/`.
-
-Live URL: https://maxuber79.github.io/classfound/
-
-## Code Conventions
-
-- Standalone components preferred.
-- Services per feature (not global).
-- Use signals/computed.
-- SCSS in components or `src/assets/scss/` for globals.
-- Check `git status` and `git diff` before modifying files.
-- No secrets in frontend code.
-
-## Pending Features
-
-1. **Email de bienvenida** - Resend API configurada pero requiere verificar dominio en Resend.com para enviar emails
-2. **Login OAuth** - Google y Facebook (Supabase Social Login)
-3. **Reports** - Gráficos para visualizar finanzas + Exportar a Excel
-4. **Notificaciones** - Componente de notificaciones (TODO en dashboard.ts:184)
-5. **Course Detail Modal** - TODO en course.ts para abrir modal de detalle
+En Claude Code también existen `/iniciar` y `/cerrar` (`.claude/commands/`). Detalle, modelo sugerido y
+plantilla de PR en [docs/PROTOCOLO-SESION.md](docs/PROTOCOLO-SESION.md). Este proyecto **no** lleva registro de horas.
