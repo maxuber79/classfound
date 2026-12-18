@@ -40,5 +40,7 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
-CLAUDE.md
+# Claude Code: configuración personal (no versionar)
+.claude/settings.local.json
+CLAUDE.local.md
 supabase/.temp/

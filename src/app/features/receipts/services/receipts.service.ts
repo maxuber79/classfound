@@ -93,10 +93,12 @@ export class ReceiptsService {
 
   /**
    * Sube un archivo a Supabase Storage e inserta el registro en la tabla receipts.
+   *
+   * ⚠️ La ruta `<schoolId>/<courseId>/<transactionId>/<timestamp>.<ext>` es un contrato:
+   * las políticas RLS del bucket `receipts` leen el curso (2º segmento) y la transacción
+   * (3º segmento) para decidir el acceso. Si cambia el formato, cambiar también
+   * `public.receipt_object_course_id()` (migración 20261218180000_secure_receipts_storage.sql).
    */
-  /**
- * Sube un archivo a Supabase Storage e inserta el registro en la tabla receipts.
- */
 async uploadReceipt(
   file: File,
   transactionId: string,
